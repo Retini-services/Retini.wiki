@@ -16,4 +16,4 @@ To pass the home screen and enter the site, enter a link to a JSON file containi
 ]
 ```
 
-If Retini recognizes this structure the url will be added to your home screen and can be loaded with one click. The site will open your file embeded in the site so it ill stay out of your search history.
+If Retini recognizes this structure, the games on the file will be added to the list of games in the app. The site will open your file embedded into the site so it i'll stay out of your search history.
