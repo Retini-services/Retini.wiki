@@ -1,4 +1,4 @@
-To pass the home screen and enter the site, enter a link to a JSON file containing `"YoooJsonWorks": true,` If your JSON file Contains `"YoooJsonWorks": true,` then it checks for the correct file structure. The correct file structure is
+To pass the home screen and enter the site, enter a link to a [JSON](https://en.wikipedia.org/wiki/JSON) file containing `"YoooJsonWorks": true,` If your [JSON](https://en.wikipedia.org/wiki/JSON) file Contains `"YoooJsonWorks": true,` then it checks for the correct file structure. The correct file structure is
 ```json
 "games": [
   {
@@ -16,4 +16,4 @@ To pass the home screen and enter the site, enter a link to a JSON file containi
 ]
 ```
 
-If Retini recognizes this structure, the games on the file will be added to the list of games in the app. The site will open your file embedded into the site so it i'll stay out of your search history.
+If Retini recognizes this structure, the games on the file will be added to the list of games in the app. The site will open your file embedded into the site so it will stay out of your search history. If you need examples or files you can use visit the  [Premade JSON files](https://github.com/Retini-services/Retini/wiki/Premade-JSON-files) page.
