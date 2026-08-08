@@ -1,5 +1,4 @@
-# Retini
-     
+
 Retini is a JSON loader designed for block bypassing.
 The home screen is blank to detour authority's from blocking our site.
 ### Usage
