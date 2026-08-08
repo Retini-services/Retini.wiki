@@ -1,5 +1,5 @@
 To pass the home screen and enter the site, enter a link to a JSON file containing `"YoooJsonWorks": true,` If your JSON file Contains `"YoooJsonWorks": true,` then it checks for the correct file structure. The correct file structure is
-```ts
+```json
 "games": [
   {
     "title": "Game Name Here",
