@@ -16,23 +16,4 @@ To pass the home screen and enter the site, enter a link to a JSON file containi
 ]
 ```
 
-and here's the typescript type checking I do for it:
-
-```ts
-
-export interface GamesStructure {
-    title: string;
-    rating: string;
-    releaseDate: string;
-    url: string;
-    tags: string[];
-    image: string;
-}
-
-export interface JsonStructure {
-    YoooJsonWorks: boolean;
-    games: GamesStructure[];
-}
-
-```
 If Retini recognizes this structure the url will be added to your home screen and can be loaded with one click. The site will open your file embeded in the site so it ill stay out of your search history.
