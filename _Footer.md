@@ -1,0 +1,1 @@
+Please Don't waste your money suing us, we know our rights.
