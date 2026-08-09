@@ -1,4 +1,4 @@
-To pass the home screen and enter the site, enter a link to a [JSON](https://en.wikipedia.org/wiki/JSON) file containing `"YoooJsonWorks": true,` If your [JSON](https://en.wikipedia.org/wiki/JSON) file Contains `"YoooJsonWorks": true,` then it checks for the correct file structure. The correct file structure is
+To pass the home screen and enter the site, enter a link to a [JSON](https://en.wikipedia.org/wiki/JSON) file containing `"YoooJsonWorks": true,` If your [JSON](https://en.wikipedia.org/wiki/JSON) file Contains `"YoooJsonWorks": true,` then it checks for the correct file structure. The correct file structure is shown below.
 ```json
 "games": [
   {
