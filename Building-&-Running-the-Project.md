@@ -1,4 +1,3 @@
-# Building & Running the Project
 
 This guide explains how to set up the development environment, run the local development server, and build the project for production using **Bun**.
 
