@@ -1,36 +1,34 @@
 # Plugin System
 
-Retini includes a built-in plugin system that allows functionality to be added without modifying the application's existing routes or components.
+Retini includes a built-in plugin system that allows developers to extend the application with independent pieces of functionality.
 
-Plugins are automatically discovered from `src/lib/plugins/plugins/`, registered with the plugin registry, and executed by the plugin runtime according to their configured targets.
+Plugins can:
 
-## Overview
+* Run when the application starts
+* Run globally across the application
+* Run on specific routes
+* Run on groups of routes using wildcards
+* Register multiple Svelte components
+* Mount Svelte components into the application
+* Pass props to components
+* Access other plugins
+* Clean up resources when they are destroyed
 
-The plugin system has three main execution targets:
+The plugin system is designed around three core pieces:
 
-* **Startup** — Runs once when the plugin system starts.
-* **Layout** — Runs globally when the application starts.
-* **Route** — Runs when a matching route is entered.
-
-A plugin can use multiple targets at the same time.
-
-For example:
-
-```ts
-targets: [
-	{ type: 'startup' },
-	{ type: 'layout' },
-	{ type: 'route', path: '/settings' }
-]
+```text
+Plugin
+   ↓
+Plugin Registry
+   ↓
+Plugin Runtime
 ```
 
-This plugin will execute during startup, globally through the layout, and when the `/settings` route is active.
+The **Plugin Loader** automatically discovers plugins and registers them with the registry.
 
 ---
 
-# Plugin Directory
-
-Plugins are stored in:
+# Architecture
 
 ```text
 src/
@@ -40,53 +38,71 @@ src/
         │   ├── types.ts
         │   ├── registry.ts
         │   ├── loader.ts
-        │   └── runtime.ts
+        │   ├── runtime.ts
+        │   └── ui.ts
         │
         ├── plugins/
         │   ├── example/
-        │   │   └── index.ts
-        │   └── my-plugin/
+        │   │   ├── index.ts
+        │   │   └── components/
+        │   │       ├── Panel.svelte
+        │   │       └── Settings.svelte
+        │   │
+        │   └── another-plugin/
         │       └── index.ts
         │
         └── index.ts
 ```
 
-The important directory for creating plugins is:
+## Core
 
-```text
-src/lib/plugins/plugins/
-```
+The `core/` directory contains the plugin system itself.
 
-Each plugin should have its own directory:
+### `types.ts`
 
-```text
-src/lib/plugins/plugins/my-plugin/index.ts
-```
+Contains the TypeScript definitions for plugins, targets, components, the plugin context, and the plugin UI API.
 
-The plugin loader automatically discovers plugin `index.ts` files, so plugins do not need to be manually imported into the application.
+### `registry.ts`
+
+Stores registered plugins and provides functions for finding plugins that apply to a particular route.
+
+### `loader.ts`
+
+Automatically discovers plugins using Vite's `import.meta.glob()`.
+
+### `runtime.ts`
+
+Controls plugin execution and lifecycle.
+
+### `ui.ts`
+
+Provides the API plugins use to mount Svelte components.
 
 ---
 
 # Creating a Plugin
 
-Create a new directory:
+Plugins are stored in:
+
+```text
+src/lib/plugins/plugins/
+```
+
+Each plugin should have its own directory.
+
+For example:
 
 ```text
 src/lib/plugins/plugins/my-plugin/
+└── index.ts
 ```
 
-Then create:
-
-```text
-src/lib/plugins/plugins/my-plugin/index.ts
-```
-
-A basic plugin looks like this:
+A basic plugin looks like:
 
 ```ts
 import type { Plugin } from '$lib/plugins';
 
-const myPlugin = {
+const plugin = {
 	id: 'my-plugin',
 	name: 'My Plugin',
 	version: '1.0.0',
@@ -97,29 +113,41 @@ const myPlugin = {
 		}
 	],
 
-	setup(context) {
-		console.log('My Plugin is running!');
-
-		return {
-			destroy() {
-				console.log('My Plugin was destroyed.');
-			}
-		};
+	setup() {
+		console.log('My Plugin loaded!');
 	}
 } satisfies Plugin;
 
-export default myPlugin;
+export default plugin;
 ```
 
-After creating the file, the plugin loader will automatically find it.
+Plugins must be exported as the default export:
 
-No additional import is required.
+```ts
+export default plugin;
+```
+
+The plugin loader automatically discovers the file.
+
+You do not need to manually import or register the plugin.
 
 ---
 
 # Plugin Properties
 
-Every plugin has four required properties.
+Every plugin contains:
+
+```ts
+interface Plugin {
+	id: string;
+	name: string;
+	version: string;
+	targets: PluginTarget[];
+	components?: PluginComponent[];
+
+	setup: (context: PluginContext) => void | PluginInstance;
+}
+```
 
 ## `id`
 
@@ -131,33 +159,41 @@ id: 'my-plugin'
 
 The ID should be unique across the application.
 
-Use lowercase names with hyphens where possible:
+Recommended format:
 
-```ts
-id: 'dark-mode'
-id: 'proxy-tools'
-id: 'game-enhancer'
+```text
+my-plugin
+dark-mode
+proxy-tools
+game-enhancer
 ```
 
-Do not use the same ID for multiple plugins.
+Avoid generic IDs such as:
+
+```text
+plugin
+test
+thing
+example
+```
 
 ---
 
-## `name`
+# `name`
 
-The human-readable plugin name.
+The human-readable name of the plugin.
 
 ```ts
 name: 'My Plugin'
 ```
 
-This can be displayed in a plugin manager or settings interface.
+This is intended for displaying the plugin in a plugin manager, settings page, logs, or other UI.
 
 ---
 
-## `version`
+# `version`
 
-The plugin version.
+The plugin's version.
 
 ```ts
 version: '1.0.0'
@@ -169,27 +205,36 @@ Semantic versioning is recommended:
 MAJOR.MINOR.PATCH
 ```
 
-For example:
+Examples:
 
 ```text
 1.0.0
 1.1.0
+1.1.1
 2.0.0
 ```
 
 ---
 
-## `targets`
+# Plugin Targets
 
-`targets` determines where and when the plugin executes.
+The `targets` property controls where the plugin executes.
 
 ```ts
 targets: [
-	{ type: 'startup' }
+	{
+		type: 'startup'
+	}
 ]
 ```
 
-A plugin can have multiple targets:
+There are currently three target types:
+
+* `startup`
+* `layout`
+* `route`
+
+A plugin can have multiple targets.
 
 ```ts
 targets: [
@@ -201,9 +246,9 @@ targets: [
 
 ---
 
-# Startup Plugins
+# Startup Target
 
-Startup plugins use:
+A startup plugin uses:
 
 ```ts
 {
@@ -223,13 +268,14 @@ targets: [
 
 Startup plugins execute once when the plugin runtime starts.
 
-They are useful for initialization tasks such as:
+Startup plugins are useful for:
 
-* Registering global functionality
-* Initializing plugin state
+* Initialization
+* Registering services
 * Loading configuration
-* Setting up services
-* Preparing event handlers
+* Creating global state
+* Setting up integrations
+* Registering event handlers
 
 Example:
 
@@ -246,7 +292,7 @@ const plugin = {
 	],
 
 	setup() {
-		console.log('Application initialized by plugin.');
+		console.log('Initializer started.');
 	}
 };
 
@@ -255,9 +301,9 @@ export default plugin;
 
 ---
 
-# Layout Plugins
+# Layout Target
 
-Layout plugins use:
+A layout plugin uses:
 
 ```ts
 {
@@ -275,15 +321,18 @@ targets: [
 ]
 ```
 
-Layout plugins are global plugins and are initialized when the application starts.
+Layout plugins are global.
 
-They are useful for functionality that should exist throughout the application, such as:
+They are started when the application initializes and remain active while the application is running.
+
+Layout plugins are useful for:
 
 * Global keyboard shortcuts
-* Global event listeners
 * Global UI
+* Global event listeners
+* Notifications
+* Floating controls
 * Application-wide functionality
-* Global integrations
 
 Example:
 
@@ -302,7 +351,7 @@ const plugin = {
 	setup() {
 		const handleKeyDown = (event: KeyboardEvent) => {
 			if (event.key === 'F2') {
-				console.log('F2 pressed');
+				console.log('F2 pressed.');
 			}
 		};
 
@@ -310,7 +359,10 @@ const plugin = {
 
 		return {
 			destroy() {
-				window.removeEventListener('keydown', handleKeyDown);
+				window.removeEventListener(
+					'keydown',
+					handleKeyDown
+				);
 			}
 		};
 	}
@@ -321,20 +373,11 @@ export default plugin;
 
 ---
 
-# Route Plugins
+# Route Target
 
-Route plugins execute only when the user visits a matching route.
+Route plugins execute when the user navigates to a matching route.
 
-Use:
-
-```ts
-{
-	type: 'route',
-	path: '/settings'
-}
-```
-
-For example:
+Example:
 
 ```ts
 targets: [
@@ -345,29 +388,36 @@ targets: [
 ]
 ```
 
-The plugin will execute when the current route is:
+This plugin executes on:
 
 ```text
 /settings
 ```
 
-It will not execute on unrelated routes.
+It does not execute on:
+
+```text
+/
+/proxy
+/games
+/about
+```
+
+Route plugins are useful when functionality is only required by a specific part of the application.
 
 ---
 
 # Wildcard Routes
 
-Route targets support `/*` wildcards.
+Route targets support wildcard paths.
 
-For example:
+Use:
 
 ```ts
-targets: [
-	{
-		type: 'route',
-		path: '/games/*'
-	}
-]
+{
+	type: 'route',
+	path: '/games/*'
+}
 ```
 
 This matches:
@@ -380,7 +430,7 @@ This matches:
 /games/foo/bar
 ```
 
-But does not match:
+It does not match:
 
 ```text
 /settings
@@ -388,7 +438,7 @@ But does not match:
 /about
 ```
 
-This is useful for plugins that apply to an entire section of the application.
+Wildcards are useful when an entire section of the application should use the plugin.
 
 ---
 
@@ -400,24 +450,26 @@ A plugin can target multiple routes.
 targets: [
 	{
 		type: 'route',
-		path: '/proxy'
+		path: '/settings'
 	},
 	{
 		type: 'route',
-		path: '/settings'
+		path: '/profile'
+	},
+	{
+		type: 'route',
+		path: '/account'
 	}
 ]
 ```
 
-The same plugin will execute on both routes.
+The plugin will execute on all three routes.
 
 ---
 
 # Combining Targets
 
-Targets can be freely combined.
-
-For example:
+A plugin can combine startup, layout, and route targets.
 
 ```ts
 targets: [
@@ -434,13 +486,389 @@ targets: [
 ]
 ```
 
-This allows a plugin to have both global and route-specific behavior.
+This allows a plugin to have different scopes of functionality.
+
+---
+
+# Plugin Components
+
+Plugins can contain multiple Svelte components.
+
+The recommended plugin structure is:
+
+```text
+src/lib/plugins/plugins/my-plugin/
+├── index.ts
+└── components/
+	├── Panel.svelte
+	├── Settings.svelte
+	└── Button.svelte
+```
+
+Components should normally be stored in the plugin's `components/` directory.
+
+This is the standard convention for plugin components.
+
+---
+
+# Components Outside `components/`
+
+The `components/` directory is a convention rather than a restriction.
+
+A plugin can store components somewhere else if needed:
+
+```text
+src/lib/plugins/plugins/my-plugin/
+├── index.ts
+├── components/
+│	└── Panel.svelte
+└── advanced/
+	└── AdvancedPanel.svelte
+```
+
+The plugin can import the component normally:
+
+```ts
+import AdvancedPanel from './advanced/AdvancedPanel.svelte';
+```
+
+and register it:
+
+```ts
+components: [
+	{
+		name: 'AdvancedPanel',
+		component: AdvancedPanel,
+		path: './advanced/AdvancedPanel.svelte'
+	}
+]
+```
+
+---
+
+# Registering Components
+
+Plugins can register multiple components using the `components` property.
+
+```ts
+import Panel from './components/Panel.svelte';
+import Settings from './components/Settings.svelte';
+import Button from './components/Button.svelte';
+
+const plugin = {
+	id: 'my-plugin',
+	name: 'My Plugin',
+	version: '1.0.0',
+
+	targets: [
+		{
+			type: 'layout'
+		}
+	],
+
+	components: [
+		{
+			name: 'Panel',
+			component: Panel
+		},
+		{
+			name: 'Settings',
+			component: Settings
+		},
+		{
+			name: 'Button',
+			component: Button
+		}
+	],
+
+	setup({ ui }) {
+		// Plugin code
+	}
+};
+
+export default plugin;
+```
+
+There is no fixed limit on how many components a plugin can register.
+
+---
+
+# Component Names
+
+Component names identify components within a plugin.
+
+For example:
+
+```ts
+components: [
+	{
+		name: 'Panel',
+		component: Panel
+	},
+	{
+		name: 'Settings',
+		component: Settings
+	}
+]
+```
+
+They can then be mounted using:
+
+```ts
+ui.mountComponent('Panel');
+```
+
+or:
+
+```ts
+ui.mountComponent('Settings');
+```
+
+Component names only need to be unique within the plugin.
+
+Two different plugins can both have a component called `Panel`.
+
+For example:
+
+```text
+my-plugin/Panel
+other-plugin/Panel
+```
+
+---
+
+# Component Paths
+
+Components can optionally define a `path`.
+
+```ts
+{
+	name: 'Panel',
+	component: Panel,
+	path: './components/Panel.svelte'
+}
+```
+
+The path is metadata describing where the component is located.
+
+It does not perform the import.
+
+The component still needs to be imported normally:
+
+```ts
+import Panel from './components/Panel.svelte';
+```
+
+The recommended structure is:
+
+```text
+my-plugin/
+├── index.ts
+└── components/
+	└── Panel.svelte
+```
+
+---
+
+# Plugin UI API
+
+The plugin context contains a `ui` object.
+
+```ts
+setup({ ui }) {
+	// UI API
+}
+```
+
+The UI API currently provides:
+
+```ts
+ui.mount()
+ui.mountComponent()
+```
+
+---
+
+# Mounting a Component
+
+A registered component can be mounted with:
+
+```ts
+ui.mountComponent('Panel');
+```
+
+By default, the component is mounted into:
+
+```text
+document.body
+```
+
+A target can be specified:
+
+```ts
+ui.mountComponent('Panel', {
+	target: '#plugin-container'
+});
+```
+
+A DOM element can also be used:
+
+```ts
+const container = document.querySelector(
+	'#plugin-container'
+);
+
+if (container) {
+	ui.mountComponent('Panel', {
+		target: container
+	});
+}
+```
+
+---
+
+# Passing Component Props
+
+Props can be passed when mounting:
+
+```ts
+ui.mountComponent('Panel', {
+	target: '#plugin-container',
+
+	props: {
+		title: 'Hello',
+		enabled: true
+	}
+});
+```
+
+The component receives them through Svelte 5's `$props()`:
+
+```svelte
+<script lang="ts">
+	let {
+		title,
+		enabled
+	} = $props<{
+		title: string;
+		enabled: boolean;
+	}>();
+</script>
+
+<h2>{title}</h2>
+
+<p>
+	Enabled: {enabled}
+</p>
+```
+
+---
+
+# Mounting Multiple Components
+
+A plugin can mount any number of components.
+
+```ts
+setup({ ui }) {
+	const panel = ui.mountComponent('Panel', {
+		target: '#panel'
+	});
+
+	const settings = ui.mountComponent('Settings', {
+		target: '#settings'
+	});
+
+	const button = ui.mountComponent('Button', {
+		target: '#buttons'
+	});
+
+	return {
+		destroy() {
+			panel?.destroy();
+			settings?.destroy();
+			button?.destroy();
+		}
+	};
+}
+```
+
+The same component can also be mounted multiple times:
+
+```ts
+const first = ui.mountComponent('Panel', {
+	target: '#first'
+});
+
+const second = ui.mountComponent('Panel', {
+	target: '#second'
+});
+```
+
+Each call creates an independent Svelte component instance.
+
+---
+
+# Direct Component Mounting
+
+Components do not have to be registered.
+
+A plugin can directly mount an imported Svelte component:
+
+```ts
+import MyComponent from './components/MyComponent.svelte';
+
+setup({ ui }) {
+	const instance = ui.mount(MyComponent, {
+		target: '#container'
+	});
+
+	return {
+		destroy() {
+			instance.destroy();
+		}
+	};
+}
+```
+
+Use registered components when the component is part of the plugin's reusable component collection.
+
+Use direct mounting for private or internal components.
+
+---
+
+# Component Cleanup
+
+Every component mount returns a destroy function.
+
+```ts
+const panel = ui.mountComponent('Panel');
+
+panel?.destroy();
+```
+
+Plugins should normally clean up mounted components in their `destroy()` function:
+
+```ts
+setup({ ui }) {
+	const panel = ui.mountComponent('Panel');
+
+	return {
+		destroy() {
+			panel?.destroy();
+		}
+	};
+}
+```
+
+This is especially important for route plugins.
+
+When the user leaves a route, the plugin runtime destroys the route plugins and their resources.
 
 ---
 
 # Plugin Context
 
-The `setup()` function receives a plugin context.
+The `setup()` function receives a `PluginContext`.
 
 ```ts
 setup(context) {
@@ -448,21 +876,28 @@ setup(context) {
 }
 ```
 
-The current context contains:
+The context contains:
 
 ```ts
 interface PluginContext {
 	route: string;
 	browser: boolean;
-	getPlugin<T = Plugin>(id: string): T | undefined;
+
+	getPlugin<T = Plugin>(
+		id: string
+	): T | undefined;
+
+	ui: PluginUI;
 }
 ```
 
-## `context.route`
+---
 
-Contains the route where the plugin is executing.
+# `context.route`
 
-For example:
+The current route.
+
+Example:
 
 ```ts
 setup(context) {
@@ -473,173 +908,62 @@ setup(context) {
 For a route plugin:
 
 ```text
-/proxy
+/settings
 ```
 
-For a startup plugin, the route is empty.
+For layout plugins:
+
+```text
+*
+```
+
+For startup plugins, the route is empty.
 
 ---
 
-## `context.browser`
+# `context.browser`
 
-Indicates whether the plugin is executing in the browser.
+Indicates that the plugin is executing in the browser.
 
 ```ts
 setup(context) {
-	if (context.browser) {
-		console.log('Running in the browser.');
+	if (!context.browser) {
+		return;
 	}
+
+	window.addEventListener(
+		'keydown',
+		handleKeyDown
+	);
 }
 ```
 
-This can be used before accessing browser-only APIs such as:
-
-```ts
-window
-document
-localStorage
-```
+Use this before accessing browser-only APIs.
 
 ---
 
-## `context.getPlugin()`
+# `context.getPlugin()`
 
 Plugins can access other registered plugins.
 
 ```ts
 setup(context) {
-	const otherPlugin = context.getPlugin('other-plugin');
+	const otherPlugin =
+		context.getPlugin('other-plugin');
 
 	console.log(otherPlugin);
 }
 ```
 
-This can be useful when plugins need to integrate with each other.
+This allows plugins to integrate with one another.
 
----
-
-# Plugin Cleanup
-
-Plugins can optionally return a `destroy()` function.
-
-```ts
-setup() {
-	const handleClick = () => {
-		console.log('Clicked!');
-	};
-
-	document.addEventListener('click', handleClick);
-
-	return {
-		destroy() {
-			document.removeEventListener('click', handleClick);
-		}
-	};
-}
-```
-
-The runtime calls `destroy()` when the plugin is no longer active.
-
-This is particularly important for route plugins.
-
-For example, if a plugin targets:
-
-```ts
-{
-	type: 'route',
-	path: '/proxy'
-}
-```
-
-and the user leaves `/proxy`, its `destroy()` function is called.
-
-Always clean up:
-
-* Event listeners
-* Timers
-* Intervals
-* Observers
-* DOM elements
-* Subscriptions
-* Other resources created by the plugin
-
----
-
-# Complete Example
-
-The following is a complete route plugin:
-
-```ts
-import type { Plugin } from '$lib/plugins';
-
-const proxyTools = {
-	id: 'proxy-tools',
-	name: 'Proxy Tools',
-	version: '1.0.0',
-
-	targets: [
-		{
-			type: 'route',
-			path: '/proxy'
-		}
-	],
-
-	setup(context) {
-		console.log(`Proxy Tools loaded on ${context.route}`);
-
-		const button = document.createElement('button');
-
-		button.textContent = 'Plugin Button';
-
-		button.addEventListener('click', () => {
-			alert('Hello from the plugin!');
-		});
-
-		document.body.appendChild(button);
-
-		return {
-			destroy() {
-				button.remove();
-			}
-		};
-	}
-} satisfies Plugin;
-
-export default proxyTools;
-```
-
-Directory:
-
-```text
-src/
-└── lib/
-    └── plugins/
-        └── plugins/
-            └── proxy-tools/
-                └── index.ts
-```
-
-Visiting:
-
-```text
-/proxy
-```
-
-will execute the plugin.
-
-Leaving `/proxy` will call:
-
-```ts
-destroy()
-```
+Plugins should avoid creating hard dependencies on other plugins unless that dependency is explicitly documented.
 
 ---
 
 # Plugin Lifecycle
 
-The plugin lifecycle is handled by the plugin runtime.
-
-The general flow is:
+The plugin lifecycle is:
 
 ```text
 Application starts
@@ -648,73 +972,147 @@ Application starts
 Plugin Loader
         │
         ▼
-Discover plugins
+Discover Plugins
         │
         ▼
 Plugin Registry
         │
         ▼
-Startup plugins
+Startup Plugins
         │
         ▼
-Layout plugins
+Layout Plugins
         │
         ▼
-User navigates
+User Navigates
         │
         ▼
-Route matching
+Route Matching
         │
         ▼
-Matching route plugins
+Route Plugins
         │
         ▼
-Plugin setup()
+setup()
         │
         ▼
-User leaves route
+User Leaves Route
         │
         ▼
-Plugin destroy()
+destroy()
 ```
 
 ---
 
-# Plugin Loader
+# Plugin Setup
 
-The loader uses Vite's `import.meta.glob()` to automatically discover plugins.
-
-Conceptually:
+The `setup()` function is called when a plugin becomes active.
 
 ```ts
-const pluginModules = import.meta.glob('../plugins/*/index.ts', {
-	eager: true
-});
+setup(context) {
+	console.log('Plugin started!');
+}
 ```
 
-This means adding:
+It can optionally return a plugin instance:
+
+```ts
+setup() {
+	return {
+		destroy() {
+			console.log('Plugin destroyed!');
+		}
+	};
+}
+```
+
+---
+
+# Plugin Cleanup
+
+Plugins should clean up everything they create.
+
+This includes:
+
+* Event listeners
+* Timers
+* Intervals
+* Observers
+* DOM elements
+* Svelte component instances
+* Subscriptions
+* Other resources
+
+Example:
+
+```ts
+setup() {
+	const handler = () => {
+		console.log('Clicked');
+	};
+
+	window.addEventListener(
+		'click',
+		handler
+	);
+
+	return {
+		destroy() {
+			window.removeEventListener(
+				'click',
+				handler
+			);
+		}
+	};
+}
+```
+
+Failure to clean up resources can result in memory leaks or duplicated functionality.
+
+---
+
+# Route Plugin Lifecycle
+
+Suppose a plugin targets:
+
+```ts
+targets: [
+	{
+		type: 'route',
+		path: '/proxy'
+	}
+]
+```
+
+When the user navigates to:
 
 ```text
-src/lib/plugins/plugins/my-plugin/index.ts
+/proxy
 ```
 
-automatically makes the plugin available.
+the plugin's `setup()` function executes.
 
-You do not need:
+When the user leaves:
 
-```ts
-import myPlugin from './plugins/my-plugin';
+```text
+/proxy
 ```
 
-in the application's layout or runtime.
+the plugin's `destroy()` function executes.
+
+If the user returns to `/proxy`, the plugin is initialized again.
+
+Therefore, route plugins should be written so they can safely initialize and destroy themselves multiple times.
 
 ---
 
 # Plugin Registry
 
-The registry stores all discovered plugins.
+The registry maintains all loaded plugins.
 
-It provides methods such as:
+Plugins are registered automatically by the loader.
+
+The registry provides:
 
 ```ts
 pluginRegistry.register(plugin);
@@ -732,39 +1130,76 @@ pluginRegistry.get('my-plugin');
 pluginRegistry.getAll();
 ```
 
-And route-specific lookup:
+Route-specific lookup:
 
 ```ts
 pluginRegistry.getRoutePlugins('/proxy');
 ```
 
-The registry is responsible for determining which plugins apply to a particular route.
+Layout plugins:
+
+```ts
+pluginRegistry.getLayoutPlugins();
+```
+
+Startup plugins:
+
+```ts
+pluginRegistry.getStartupPlugins();
+```
+
+---
+
+# Plugin Loader
+
+The plugin loader automatically discovers plugins using Vite's `import.meta.glob()`.
+
+Conceptually:
+
+```ts
+const pluginModules = import.meta.glob(
+	'../plugins/*/index.ts',
+	{
+		eager: true
+	}
+);
+```
+
+This means creating:
+
+```text
+src/lib/plugins/plugins/my-plugin/index.ts
+```
+
+is enough for the plugin to be discovered.
+
+No manual registration is required.
 
 ---
 
 # Plugin Runtime
 
-The runtime is responsible for executing plugins.
+The plugin runtime controls execution.
 
-Start the runtime with:
+Start the runtime:
 
 ```ts
 await pluginRuntime.start();
 ```
 
-Run route plugins with:
+Run route plugins:
 
 ```ts
 await pluginRuntime.runRoute('/proxy');
 ```
 
-Destroy route plugins with:
+Destroy route plugins:
 
 ```ts
 await pluginRuntime.destroyRoutePlugins();
 ```
 
-Destroy the entire plugin system with:
+Destroy the entire plugin system:
 
 ```ts
 await pluginRuntime.destroy();
@@ -772,118 +1207,261 @@ await pluginRuntime.destroy();
 
 The application's root layout initializes the runtime:
 
-```ts
-onMount(async () => {
-	await pluginRuntime.start();
-});
+```svelte
+<script lang="ts">
+	import { onMount } from 'svelte';
+	import { afterNavigate } from '$app/navigation';
+	import { pluginRuntime } from '$lib/plugins';
 
-afterNavigate(async ({ to }) => {
-	const pathname = to?.url.pathname ?? window.location.pathname;
+	onMount(async () => {
+		await pluginRuntime.start();
+	});
 
-	await pluginRuntime.runRoute(pathname);
-});
+	afterNavigate(async ({ to }) => {
+		const pathname =
+			to?.url.pathname ??
+			window.location.pathname;
+
+		await pluginRuntime.runRoute(pathname);
+	});
+</script>
 ```
 
 ---
 
-# Recommended Plugin Structure
+# Complete Plugin Example
 
-For larger plugins, use multiple files instead of putting everything into `index.ts`.
+The following example demonstrates:
 
-For example:
+* Multiple components
+* A route target
+* Component props
+* Component mounting
+* Cleanup
+
+Directory:
 
 ```text
-src/lib/plugins/plugins/my-plugin/
+src/lib/plugins/plugins/example/
 ├── index.ts
-├── config.ts
-├── state.ts
-├── events.ts
-├── components/
-│   └── PluginPanel.svelte
-└── utils/
-    └── helpers.ts
+└── components/
+	├── Panel.svelte
+	├── Settings.svelte
+	└── Button.svelte
 ```
 
-`index.ts` should act as the plugin entry point:
+`Panel.svelte`:
+
+```svelte
+<script lang="ts">
+	let {
+		title = 'Plugin Panel'
+	} = $props<{
+		title?: string;
+	}>();
+</script>
+
+<div class="panel">
+	<h2>{title}</h2>
+
+	<p>
+		This component belongs to the plugin.
+	</p>
+</div>
+```
+
+`Settings.svelte`:
+
+```svelte
+<script lang="ts">
+	let enabled = $state(true);
+</script>
+
+<label>
+	<input
+		type="checkbox"
+		bind:checked={enabled}
+	/>
+
+	Plugin enabled
+</label>
+```
+
+`Button.svelte`:
+
+```svelte
+<button
+	onclick={() =>
+		alert('Hello from the plugin!')
+	}
+>
+	Plugin Button
+</button>
+```
+
+`index.ts`:
 
 ```ts
 import type { Plugin } from '$lib/plugins';
-import { initialize } from './events';
+
+import Panel from './components/Panel.svelte';
+import Settings from './components/Settings.svelte';
+import Button from './components/Button.svelte';
 
 const plugin = {
-	id: 'my-plugin',
-	name: 'My Plugin',
+	id: 'example',
+
+	name: 'Example Plugin',
+
 	version: '1.0.0',
 
 	targets: [
 		{
-			type: 'layout'
+			type: 'route',
+			path: '/proxy'
 		}
 	],
 
-	setup() {
-		return initialize();
+	components: [
+		{
+			name: 'Panel',
+			component: Panel,
+			path: './components/Panel.svelte'
+		},
+		{
+			name: 'Settings',
+			component: Settings,
+			path: './components/Settings.svelte'
+		},
+		{
+			name: 'Button',
+			component: Button,
+			path: './components/Button.svelte'
+		}
+	],
+
+	setup({ ui }) {
+		const panel = ui.mountComponent(
+			'Panel',
+			{
+				target: 'body',
+				props: {
+					title: 'Proxy Plugin'
+				}
+			}
+		);
+
+		const settings =
+			ui.mountComponent(
+				'Settings',
+				{
+					target: 'body'
+				}
+			);
+
+		const button =
+			ui.mountComponent(
+				'Button',
+				{
+					target: 'body'
+				}
+			);
+
+		return {
+			destroy() {
+				panel?.destroy();
+				settings?.destroy();
+				button?.destroy();
+			}
+		};
 	}
 } satisfies Plugin;
 
 export default plugin;
 ```
 
-This keeps the plugin itself organized while maintaining a single entry point for the loader.
+When the user enters `/proxy`, all three components are mounted.
+
+When the user leaves `/proxy`, all three are destroyed.
+
+---
+
+# Recommended Plugin Structure
+
+For simple plugins:
+
+```text
+my-plugin/
+└── index.ts
+```
+
+For plugins containing components:
+
+```text
+my-plugin/
+├── index.ts
+└── components/
+	├── Panel.svelte
+	└── Settings.svelte
+```
+
+For larger plugins:
+
+```text
+my-plugin/
+├── index.ts
+├── components/
+│	├── Panel.svelte
+│	├── Settings.svelte
+│	└── Button.svelte
+├── utils/
+│	└── helpers.ts
+├── state.ts
+├── events.ts
+└── config.ts
+```
+
+The `index.ts` file should remain the plugin entry point.
 
 ---
 
 # Best Practices
 
-## Use unique IDs
+## Use unique plugin IDs
 
-Bad:
-
-```ts
-id: 'plugin'
-```
-
-Better:
+Prefer:
 
 ```ts
 id: 'proxy-tools'
 ```
 
-The ID is used internally to identify the plugin.
-
----
-
-## Always clean up resources
-
-If your plugin creates an event listener:
+instead of:
 
 ```ts
-window.addEventListener('keydown', handler);
+id: 'plugin'
 ```
-
-remove it:
-
-```ts
-destroy() {
-	window.removeEventListener('keydown', handler);
-}
-```
-
-This prevents memory leaks and duplicated event handlers.
 
 ---
 
-## Keep route plugins lightweight
+## Keep components inside `components/`
 
-Route plugins are initialized when their route becomes active.
+Unless there is a reason not to, use:
 
-Avoid expensive initialization unless it is necessary.
+```text
+my-plugin/components/
+```
+
+for Svelte components.
+
+This keeps plugins predictable and easy to navigate.
 
 ---
 
-## Use the smallest target possible
+## Keep route-specific plugins lightweight
 
-If functionality is only needed on `/settings`, use:
+If functionality is only needed on one route, use a route target instead of a global layout target.
+
+Prefer:
 
 ```ts
 targets: [
@@ -894,7 +1472,7 @@ targets: [
 ]
 ```
 
-instead of:
+over:
 
 ```ts
 targets: [
@@ -904,66 +1482,227 @@ targets: [
 ]
 ```
 
-Global plugins remain active throughout the application, so route-specific functionality should generally use route targets.
+when the functionality is only required on `/settings`.
+
+---
+
+## Always clean up
+
+Anything created by `setup()` should be removed by `destroy()` when appropriate.
+
+For components:
+
+```ts
+const component =
+	ui.mountComponent('Panel');
+
+return {
+	destroy() {
+		component?.destroy();
+	}
+};
+```
+
+For event listeners:
+
+```ts
+window.addEventListener(
+	'keydown',
+	handler
+);
+
+return {
+	destroy() {
+		window.removeEventListener(
+			'keydown',
+			handler
+		);
+	}
+};
+```
 
 ---
 
 # Security
 
-The current plugin architecture is intended for plugins that are part of the application's source code.
+The plugin system executes JavaScript/TypeScript as part of the application.
 
-Plugins are TypeScript/JavaScript code and therefore have access to browser APIs available to the application.
+Plugins should therefore be treated as trusted application code.
 
-Do **not** implement a feature that allows arbitrary users to upload JavaScript and execute it directly in the application's server environment.
+Do not allow arbitrary users to upload JavaScript files and execute them directly on the server.
 
-For an untrusted third-party plugin ecosystem, plugins should instead run inside a sandboxed environment with a restricted API.
+An untrusted third-party plugin system requires a separate sandboxing architecture with restricted APIs and permissions.
+
+The current plugin system is intended for plugins that are included in the application's source and bundled with the application.
 
 ---
 
-# Adding a New Plugin
+# Quick Reference
 
-To add a plugin:
-
-1. Create a directory under `src/lib/plugins/plugins/`.
-2. Create an `index.ts` file.
-3. Export a plugin as the default export.
-4. Give the plugin a unique ID.
-5. Define its targets.
-6. Implement `setup()`.
-7. Optionally return `destroy()` for cleanup.
-8. Start the application.
-
-Example:
-
-```text
-src/lib/plugins/plugins/
-└── my-plugin/
-    └── index.ts
-```
+## Plugin
 
 ```ts
-import type { Plugin } from '$lib/plugins';
-
-const plugin = {
+{
 	id: 'my-plugin',
 	name: 'My Plugin',
 	version: '1.0.0',
 
 	targets: [
+		{ type: 'startup' },
+		{ type: 'layout' },
+		{ type: 'route', path: '/settings' },
+		{ type: 'route', path: '/games/*' }
+	],
+
+	components: [
 		{
-			type: 'route',
-			path: '/my-route'
+			name: 'Panel',
+			component: Panel
 		}
 	],
 
-	setup() {
-		console.log('My plugin is active!');
-	}
-} satisfies Plugin;
+	setup({ ui, route, browser, getPlugin }) {
+		const panel =
+			ui.mountComponent('Panel');
 
-export default plugin;
+		return {
+			destroy() {
+				panel?.destroy();
+			}
+		};
+	}
+}
 ```
 
-No additional registration or import is required.
+## Targets
 
-The plugin loader will discover and register it automatically.
+```ts
+{ type: 'startup' }
+```
+
+Runs once at startup.
+
+```ts
+{ type: 'layout' }
+```
+
+Runs globally.
+
+```ts
+{
+	type: 'route',
+	path: '/settings'
+}
+```
+
+Runs on a specific route.
+
+```ts
+{
+	type: 'route',
+	path: '/games/*'
+}
+```
+
+Runs on a route and its subroutes.
+
+## Components
+
+```ts
+components: [
+	{
+		name: 'Panel',
+		component: Panel
+	},
+	{
+		name: 'Settings',
+		component: Settings
+	}
+]
+```
+
+## Mount
+
+```ts
+ui.mountComponent('Panel');
+```
+
+## Mount with a target
+
+```ts
+ui.mountComponent('Panel', {
+	target: '#container'
+});
+```
+
+## Mount with props
+
+```ts
+ui.mountComponent('Panel', {
+	target: '#container',
+
+	props: {
+		title: 'Hello'
+	}
+});
+```
+
+## Direct mount
+
+```ts
+ui.mount(MyComponent, {
+	target: '#container'
+});
+```
+
+## Cleanup
+
+```ts
+return {
+	destroy() {
+		panel?.destroy();
+	}
+};
+```
+
+---
+
+# Summary
+
+The plugin system provides a centralized way to extend the application without modifying individual routes.
+
+The basic structure is:
+
+```text
+src/lib/plugins/
+├── core/
+│   ├── types.ts
+│   ├── registry.ts
+│   ├── loader.ts
+│   ├── runtime.ts
+│   └── ui.ts
+│
+└── plugins/
+	├── plugin-a/
+	│   ├── index.ts
+	│   └── components/
+	│       ├── Panel.svelte
+	│       └── Settings.svelte
+	│
+	└── plugin-b/
+		└── index.ts
+```
+
+Plugins are automatically discovered, registered, and executed.
+
+They can run globally or on specific routes and can contain as many Svelte components as needed.
+
+The recommended component convention is:
+
+```text
+plugin/components/*.svelte
+```
+
+while still allowing plugins to specify components located elsewhere.
+
+The plugin runtime is responsible for initialization and lifecycle management, while the plugin UI API handles Svelte component mounting and unmounting.
